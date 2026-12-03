@@ -1,0 +1,221 @@
+export type CatalogAddition = {
+  title: string
+  area: string
+  steps: string
+  expected: string
+  groupPath?: string[]
+}
+
+type Instructions = [title: string, steps: string, expected: string]
+
+function group(area: string, groupPath: string[], instructions: Instructions[]): CatalogAddition[] {
+  return instructions.map(([title, steps, expected]) => ({ area, groupPath, title, steps, expected }))
+}
+
+export const catalogAdditions: CatalogAddition[] = [
+  {
+    area: 'Acceso', title: 'Inicio de sesión',
+    steps: '1. Abrir Cube in Store en el entorno de pruebas.\n2. Iniciar sesión con una cuenta de prueba autorizada.\n3. Comprobar la pantalla de entrada y cerrar sesión.\n4. Intentar acceder de nuevo a una pantalla protegida.',
+    expected: 'La cuenta autorizada accede sin errores. Al cerrar sesión no se puede volver a consultar información protegida sin autenticarse.',
+  },
+  {
+    area: 'Acceso', title: 'Selección de tienda',
+    steps: '1. Iniciar sesión y abrir la selección de tienda.\n2. Elegir una tienda autorizada y revisar la tienda activa.\n3. Abrir pedidos y disponibilidad.\n4. Cambiar a otra tienda autorizada, si la cuenta lo permite.',
+    expected: 'La tienda elegida queda identificada y los datos consultados corresponden a ella. Al cambiar de tienda se actualiza el contexto sin mezclar información de ambas.',
+  },
+  {
+    area: 'Artículos', title: 'Buscar artículo escaneando el código de barras con la cámara',
+    steps: '1. Abrir la búsqueda de artículos y activar la cámara.\n2. Conceder permiso y escanear un código de barras conocido.\n3. Comparar referencia, talla y color con el artículo de prueba.\n4. Probar un código desconocido y cancelar el escaneo.',
+    expected: 'El código válido abre el artículo y la variante correctos sin duplicar la lectura. El código desconocido informa de que no hay resultados. Se puede cancelar y volver a buscar.',
+  },
+  {
+    area: 'Devoluciones', title: 'Devolver pedido de cliente',
+    steps: '1. Buscar un pedido de prueba entregado y apto para devolución.\n2. Seleccionar un artículo y una cantidad válida.\n3. Indicar el motivo y revisar el resumen y el importe.\n4. Confirmar únicamente en un entorno de pruebas y volver a abrir el pedido.',
+    expected: 'La devolución queda registrada una sola vez con los artículos, cantidades e importe correctos. El pedido refleja la devolución y no permite devolver más unidades de las disponibles.',
+  },
+  ...group('Devoluciones', ['Tratar devoluciones'], [
+    ['Poner nuevamente a la venta',
+      '1. Abrir una devolución de prueba pendiente de tratamiento.\n2. Seleccionar un artículo apto para venta.\n3. Elegir poner nuevamente a la venta y revisar la cantidad.\n4. Confirmar en pruebas y consultar el artículo y la devolución.',
+      'La devolución queda tratada con el destino seleccionado y la cantidad pasa al stock vendible correspondiente, sin duplicar unidades.'],
+    ['Decotar',
+      '1. Abrir un artículo devuelto pendiente de tratamiento.\n2. Elegir la opción de decote.\n3. Completar el motivo y los datos obligatorios y revisar el resumen.\n4. Confirmar en pruebas y consultar el movimiento.',
+      'El decote se registra con el motivo y la cantidad indicados. El artículo no vuelve por error al stock de venta normal y la devolución queda tratada.'],
+    ['Pasar a segunda vida',
+      '1. Seleccionar una devolución de prueba apta para segunda vida.\n2. Elegir pasar a segunda vida.\n3. Completar la evaluación y los datos requeridos.\n4. Confirmar en pruebas y buscar el artículo en segunda vida.',
+      'El artículo queda vinculado al circuito de segunda vida con su estado y cantidad correctos. No se duplica como stock de venta normal.'],
+  ]),
+  ...group('Segunda vida', ['Menú de segunda vida'], [
+    ['Buscar artículo de segunda vida',
+      '1. Abrir segunda vida.\n2. Buscar una referencia de prueba conocida con los criterios disponibles.\n3. Abrir el resultado y revisar referencia, estado y tienda.\n4. Repetir con una referencia inexistente.',
+      'Aparece el artículo correcto con su estado y tienda. Una búsqueda sin coincidencias muestra un aviso claro y permite realizar otra búsqueda.'],
+    ['Poner a la venta',
+      '1. Abrir un artículo de segunda vida apto para venta.\n2. Elegir poner a la venta y completar los datos obligatorios, incluida la valoración si se solicita.\n3. Revisar y confirmar en pruebas.\n4. Consultar el listado de artículos en venta.',
+      'El artículo figura en venta con los datos confirmados y la disponibilidad correcta. No se crean publicaciones o unidades duplicadas.'],
+    ['Esperando reparación',
+      '1. Abrir el listado esperando reparación.\n2. Consultar un artículo de prueba y su detalle.\n3. Revisar el estado y los datos de reparación disponibles.\n4. Volver al listado y actualizarlo.',
+      'El listado contiene artículos pendientes de reparación y el detalle coincide con el seleccionado. La consulta no los cambia a disponibles para venta.'],
+    ['En venta',
+      '1. Abrir el listado en venta.\n2. Localizar un artículo de prueba publicado.\n3. Revisar su estado, precio y disponibilidad.\n4. Comparar estos datos con su ficha.',
+      'Los artículos mostrados están en venta y sus precios y disponibilidad coinciden con la ficha y la tienda activa.'],
+    ['Stock durmiente',
+      '1. Abrir stock durmiente.\n2. Aplicar los filtros disponibles de tienda o antigüedad.\n3. Abrir un artículo de prueba del listado.\n4. Comparar su antigüedad y estado con el criterio aplicado.',
+      'El listado respeta los filtros y permite consultar los artículos sin modificar su stock. Si no hay coincidencias se muestra un estado vacío claro.'],
+    ['Rendimientos económicos',
+      '1. Abrir rendimientos económicos de segunda vida.\n2. Seleccionar una tienda y un periodo con datos de prueba conocidos.\n3. Revisar indicadores e importes.\n4. Cambiar el periodo y contrastar con una fuente de referencia autorizada.',
+      'Los indicadores corresponden a la tienda y al periodo seleccionados, coinciden con la referencia y se actualizan al cambiar los filtros.'],
+    ['Productos para enviar',
+      '1. Abrir productos para enviar.\n2. Localizar un producto de prueba pendiente de salida.\n3. Consultar cantidad, destino y estado.\n4. Revisar los datos de preparación o envío disponibles sin realizar una salida real.',
+      'La lista y el detalle muestran el mismo producto, cantidad y destino. Solo aparecen como pendientes los productos que cumplen el estado del listado.'],
+    ['Recepción de segunda vida',
+      '1. Abrir recepción desde el menú de segunda vida.\n2. Localizar un envío de prueba pendiente.\n3. Verificar los artículos, indicar las cantidades recibidas y confirmar en pruebas.\n4. Consultar el estado del envío y el stock recibido.',
+      'Se registran únicamente las cantidades confirmadas y se actualizan el estado de recepción y el stock de segunda vida. Una recepción ya completada no se contabiliza dos veces.'],
+    ['Contratos y vales',
+      '1. Abrir contratos y vales con una cuenta ficticia de prueba.\n2. Buscar un documento de prueba conocido.\n3. Revisar referencia, estado, fechas e importe cuando corresponda.\n4. Probar la visualización o descarga disponible sin emitir documentos reales.',
+      'Se muestra el documento correcto con datos coherentes y legibles. No se exponen documentos ajenos a los permisos de la cuenta. No guardar datos personales en el registro QA.'],
+  ]),
+  ...group('Pedidos', ['Gestión de pedidos'], [
+    ['Para pagar',
+      '1. Abrir pedidos para pagar.\n2. Localizar un pedido de prueba pendiente de pago.\n3. Abrir el detalle y comprobar líneas, total y estado.\n4. Acceder al paso de pago sin ejecutar un cobro real.',
+      'Se muestran pedidos pendientes de pago. El importe y las líneas coinciden con el pedido y se puede acceder al flujo de pago sin errores ni cobros duplicados.'],
+    ['Para dar dirección',
+      '1. Abrir pedidos para dar dirección.\n2. Seleccionar un pedido de prueba sin dirección completa.\n3. Introducir una dirección ficticia válida y guardar en pruebas.\n4. Volver a consultar el pedido.',
+      'Se validan los campos obligatorios y se conserva la dirección de prueba. El pedido deja de requerir dirección cuando se han completado los datos exigidos.'],
+    ['Para el transportista',
+      '1. Abrir pedidos para el transportista.\n2. Seleccionar un pedido de prueba pendiente de recogida.\n3. Revisar bultos, destino y documentación disponible.\n4. Comprobar que la acción de entrega al transportista está disponible cuando corresponde.',
+      'El pedido y sus bultos coinciden con lo preparado y se muestra su situación logística correcta. Consultarlo no marca el envío como entregado.'],
+    ['Sin número de seguimiento',
+      '1. Abrir pedidos sin número de seguimiento.\n2. Consultar un pedido de prueba del listado.\n3. Comprobar que no tiene seguimiento asignado.\n4. Si existe edición, introducir un seguimiento ficticio válido en pruebas y volver a consultar.',
+      'El listado identifica los pedidos sin seguimiento. Si se registra uno, se guarda en el pedido correcto y deja de aparecer como ausente.'],
+    ['Con problemas',
+      '1. Abrir pedidos con problemas.\n2. Seleccionar un pedido de prueba con incidencia conocida.\n3. Revisar la descripción, el estado y las acciones disponibles.\n4. Comparar la información con el detalle del pedido.',
+      'La incidencia corresponde al pedido seleccionado y es visible con su estado actual. No desaparece ni se resuelve por el mero hecho de consultar el pedido.'],
+    ['Alquiler para preparar',
+      '1. Abrir alquiler para preparar.\n2. Seleccionar una reserva de prueba pendiente.\n3. Revisar artículos, cantidades y fechas de alquiler.\n4. Completar la preparación en pruebas y volver al listado.',
+      'Se prepara la reserva correcta con los artículos y fechas previstos. Su estado se actualiza sin duplicar la preparación ni afectar a otra reserva.'],
+    ['Para preparar',
+      '1. Abrir pedidos para preparar.\n2. Elegir un pedido de prueba y revisar sus líneas.\n3. Confirmar la preparación de las unidades disponibles en pruebas.\n4. Consultar de nuevo el pedido.',
+      'Las unidades preparadas coinciden con las confirmadas y el estado refleja si la preparación está completa o pendiente. No permite preparar cantidades superiores a las solicitadas.'],
+    ['Entrega al cliente',
+      '1. Abrir entrega al cliente y localizar un pedido de prueba preparado.\n2. Comprobar su casilla y los artículos pendientes de entrega.\n3. Completar las verificaciones requeridas y confirmar la entrega en pruebas.\n4. Buscar de nuevo el pedido.',
+      'Se registra la entrega del pedido correcto, deja de figurar como pendiente y la ubicación se actualiza cuando corresponde. No se puede entregar dos veces la misma unidad.'],
+    ['Para recibir',
+      '1. Abrir pedidos para recibir.\n2. Localizar un pedido de prueba esperado en la tienda activa.\n3. Revisar artículos y cantidades pendientes.\n4. Acceder a la recepción y comprobar los datos antes de confirmar.',
+      'El listado y la recepción muestran el mismo pedido y sus cantidades pendientes. No aparece como recibido hasta confirmar la recepción.'],
+  ]),
+  ...group('Clientes', ['Gestión del usuario'], [
+    ['Mensajes de clientes',
+      '1. Abrir una cuenta ficticia de prueba y acceder a mensajes.\n2. Consultar una conversación de prueba existente.\n3. Verificar el orden y el contenido de los mensajes.\n4. Si se permite enviar, usar solo un destinatario de pruebas autorizado.',
+      'Se carga la conversación de la cuenta seleccionada en orden coherente. Un envío de prueba se registra una sola vez y muestra su estado. No contactar con clientes reales ni copiar sus datos al registro QA.'],
+    ['Generar factura',
+      '1. Abrir una compra de prueba apta para facturación.\n2. Elegir generar factura y completar datos fiscales ficticios permitidos por el entorno.\n3. Revisar líneas, impuestos y total.\n4. Generar solo en pruebas y abrir el documento.',
+      'La factura se genera sin errores con las líneas, impuestos y total de la compra. El documento es legible y la operación no duplica el cobro.'],
+    ['Saldo de tarjeta regalo',
+      '1. Abrir la consulta de tarjeta regalo.\n2. Introducir o escanear una tarjeta de prueba con saldo conocido.\n3. Comparar saldo y moneda.\n4. Probar una tarjeta ficticia no válida.',
+      'La tarjeta válida muestra el saldo y la moneda correctos sin consumir importe. La tarjeta no válida devuelve un aviso claro sin mostrar el saldo de otra tarjeta.'],
+    ['Identificar al cliente',
+      '1. Abrir la identificación de cliente.\n2. Buscar o escanear el identificador de una cuenta ficticia.\n3. Comprobar que se selecciona esa cuenta y no otra.\n4. Quitar la identificación y repetir con un identificador inexistente.',
+      'Se vincula la cuenta de prueba correcta y se puede desvincular. Un identificador inexistente no asocia otra cuenta. No registrar nombres, contactos ni identificadores personales reales en QA.'],
+  ]),
+  {
+    area: 'Cesta', title: 'Acceso a cesta de cliente',
+    steps: '1. Identificar una cuenta ficticia y abrir su cesta de prueba.\n2. Revisar artículos, cantidades y total.\n3. Salir y volver a entrar.\n4. Consultar una cesta vacía de prueba.',
+    expected: 'Se abre la cesta de la cuenta seleccionada y conserva las líneas guardadas. Una cesta vacía se muestra sin errores ni artículos de otra cuenta.',
+  },
+  {
+    area: 'Cesta', title: 'Añadir artículos a la cesta',
+    steps: '1. Abrir una cesta de prueba.\n2. Buscar un artículo y elegir talla, color y cantidad.\n3. Añadirlo y comprobar la línea y el total.\n4. Cambiar la cantidad y probar una variante sin disponibilidad.',
+    expected: 'La cesta contiene la variante y cantidad seleccionadas y recalcula el total. La falta de disponibilidad se comunica sin añadir unidades incorrectas.',
+  },
+  {
+    area: 'Alquiler', title: 'Suscripción de alquiler',
+    steps: '1. Abrir suscripción de alquiler con una cuenta ficticia.\n2. Consultar una suscripción de prueba existente.\n3. Revisar estado, artículos, fechas y cuota.\n4. Volver al menú y abrirla de nuevo.',
+    expected: 'Los datos corresponden a la suscripción seleccionada y se mantienen al volver a abrirla. La consulta no modifica el contrato ni genera cargos.',
+  },
+  {
+    area: 'Alquiler', title: 'Añadir suscripción',
+    steps: '1. Abrir añadir suscripción con una cuenta ficticia autorizada.\n2. Elegir la modalidad y los artículos de prueba.\n3. Completar los campos requeridos y revisar fechas, cuota y condiciones.\n4. Confirmar solo en un entorno sin cargos reales y consultar la suscripción creada.',
+    expected: 'Los campos obligatorios se validan y se crea una sola suscripción con los datos confirmados. No se producen cargos ni contratos reales durante la prueba.',
+  },
+  ...group('Mercancías', ['Flujo de mercancías', 'Mercancías entrantes'], [
+    ['Intertiendas a recibir',
+      '1. Abrir mercancías entrantes e intertiendas a recibir.\n2. Localizar un envío de prueba destinado a la tienda activa.\n3. Comparar referencias y cantidades con los bultos de prueba.\n4. Confirmar las cantidades recibidas en pruebas y consultar el movimiento.',
+      'La recepción queda asociada al intertienda correcto y actualiza las cantidades pendientes y el stock de destino. Una recepción parcial no cierra unidades aún pendientes.'],
+    ['Recepción de segunda vida',
+      '1. Acceder desde mercancías entrantes a recepción de segunda vida.\n2. Abrir un envío de prueba destinado a la tienda activa.\n3. Revisar referencias, estado y cantidades y registrar lo recibido en pruebas.\n4. Consultar el movimiento y el artículo de segunda vida.',
+      'El envío registra la recepción de las cantidades confirmadas en la tienda correcta y el stock de segunda vida se actualiza sin duplicados.'],
+  ]),
+  ...group('Mercancías', ['Flujo de mercancías'], [
+    ['Recepción',
+      '1. Abrir recepción y localizar un documento de entrada de prueba.\n2. Escanear o seleccionar sus artículos.\n3. Revisar cantidades esperadas y recibidas, incluida una recepción parcial si se permite.\n4. Confirmar en pruebas y volver a abrir el documento.',
+      'Se guardan las cantidades realmente confirmadas y se actualizan stock y pendientes. Las diferencias quedan visibles y no se contabiliza dos veces la misma recepción.'],
+  ]),
+  ...group('Mercancías', ['Flujo de mercancías', 'Mercancías salientes'], [
+    ['Crear intertienda',
+      '1. Abrir crear intertienda.\n2. Elegir una tienda de destino autorizada y artículos de prueba disponibles.\n3. Indicar cantidades y revisar origen y destino.\n4. Confirmar en pruebas y abrir el documento generado.',
+      'Se crea un único intertienda con origen, destino y cantidades correctos. El movimiento de stock y su estado corresponden a la fase confirmada.'],
+    ['Declarar siniestro',
+      '1. Abrir declarar siniestro.\n2. Seleccionar una referencia y cantidad de prueba.\n3. Indicar el motivo y los datos obligatorios.\n4. Revisar y confirmar en pruebas; consultar el movimiento y el stock.',
+      'La salida se registra como siniestro con su motivo y cantidad. El stock se ajusta una sola vez y no se genera una venta.'],
+    ['Declarar segunda vida',
+      '1. Abrir declarar segunda vida desde mercancías salientes.\n2. Seleccionar un artículo y cantidad de prueba.\n3. Completar el motivo y los datos de destino requeridos.\n4. Confirmar en pruebas y revisar el movimiento y el circuito de segunda vida.',
+      'Se registra el traspaso de las unidades seleccionadas al circuito de segunda vida, con trazabilidad y sin mantenerlas duplicadas como stock de venta normal.'],
+    ['Declarar consumo interno',
+      '1. Abrir declarar consumo interno.\n2. Seleccionar artículo y cantidad de prueba disponibles.\n3. Completar el motivo y la imputación que solicite la aplicación.\n4. Confirmar en pruebas y consultar el movimiento.',
+      'El consumo interno queda registrado con la cantidad y la imputación indicadas. El stock se ajusta una sola vez sin generar una venta a cliente.'],
+    ['Declarar decote',
+      '1. Abrir declarar decote.\n2. Seleccionar una referencia de prueba y su cantidad.\n3. Indicar el motivo y revisar el resumen.\n4. Confirmar en pruebas y contrastar el movimiento con el stock.',
+      'El decote queda identificado con el motivo y las unidades confirmadas. El ajuste correspondiente se aplica sin duplicados ni cantidades negativas no permitidas.'],
+    ['Declarar retorno a almacén',
+      '1. Abrir retorno a almacén.\n2. Seleccionar el destino permitido y las referencias de prueba.\n3. Indicar cantidades y revisar bultos o documentación si se solicitan.\n4. Confirmar en pruebas y consultar el retorno.',
+      'Se genera un retorno con destino, referencias y cantidades correctos. Su estado y el stock reflejan la fase logística confirmada, sin duplicar la salida.'],
+    ['Transporte',
+      '1. Abrir transporte desde mercancías salientes.\n2. Localizar una expedición de prueba.\n3. Revisar origen, destino, bultos y estado.\n4. Consultar el seguimiento o documentación disponible y volver al listado.',
+      'La expedición muestra datos coherentes con el movimiento asociado. El seguimiento o documento corresponde al envío elegido y la consulta no modifica su estado.'],
+  ]),
+  ...group('Backoffice', ['Gestión del backoffice'], [
+    ['Ver mis cajas',
+      '1. Abrir ver mis cajas con una cuenta de prueba autorizada.\n2. Revisar las cajas y sesiones mostradas.\n3. Abrir el detalle de una caja conocida.\n4. Comprobar tienda, identificador y estado de sesión.',
+      'Se muestran las cajas accesibles para la cuenta y la tienda activa. Su detalle coincide con la caja seleccionada y consultar no abre ni cierra sesiones.'],
+    ['Buscar tickets',
+      '1. Abrir buscar tickets.\n2. Buscar un ticket de prueba por referencia o por los filtros disponibles.\n3. Revisar fecha, líneas, cantidades y total.\n4. Repetir con una búsqueda sin coincidencias.',
+      'Se recupera el ticket correcto y los importes coinciden con la operación de prueba. Una búsqueda sin resultados muestra un aviso claro. No copiar datos personales del ticket al registro QA.'],
+    ['Descuento excepcional',
+      '1. Preparar una venta de prueba y abrir descuento excepcional.\n2. Introducir un descuento permitido y su motivo.\n3. Completar la autorización requerida y revisar el total.\n4. Probar un valor fuera del límite permitido sin finalizar una venta real.',
+      'El descuento autorizado se aplica a las líneas previstas y recalcula el total correctamente. Los valores no permitidos se rechazan o requieren la autorización correspondiente.'],
+    ['Histórico de descuentos',
+      '1. Abrir histórico de descuentos.\n2. Filtrar por tienda y periodo con un descuento de prueba conocido.\n3. Abrir el detalle y comparar importe, motivo y operación.\n4. Cambiar el periodo y comprobar el listado.',
+      'El histórico respeta los filtros y muestra el descuento vinculado a la operación correcta. Su importe y motivo coinciden con lo registrado.'],
+    ['Contar cofre permanente',
+      '1. Abrir contar cofre permanente en un entorno de pruebas.\n2. Introducir cantidades ficticias por denominación.\n3. Comparar el total calculado con una suma manual.\n4. Guardar según el flujo y consultar el conteo.',
+      'El total coincide con las denominaciones y cantidades introducidas. El conteo se guarda una sola vez y muestra la diferencia con el saldo esperado si existe.'],
+    ['Movimientos de cofre permanente',
+      '1. Abrir movimientos del cofre permanente.\n2. Seleccionar un periodo con entradas y salidas de prueba conocidas.\n3. Revisar tipo, fecha, importe y saldo.\n4. Contrastar el saldo inicial más entradas menos salidas con el saldo final.',
+      'Los movimientos respetan el periodo seleccionado y sus signos e importes son correctos. El saldo final concuerda con los movimientos mostrados.'],
+    ['Entrega de monedas',
+      '1. Abrir entrega de monedas en pruebas.\n2. Seleccionar origen y destino cuando se soliciten.\n3. Introducir cantidades ficticias por denominación y revisar el total.\n4. Confirmar y consultar el movimiento y los saldos afectados.',
+      'La entrega registra el total correcto y los saldos de origen y destino reflejan el movimiento una sola vez. No se admiten cantidades inválidas.'],
+    ['Devolución de metálico',
+      '1. Abrir devolución de metálico con una operación de prueba apta.\n2. Indicar importe y motivo según el flujo disponible.\n3. Revisar el origen, destino y justificante cuando corresponda.\n4. Confirmar solo en pruebas y consultar el movimiento.',
+      'Se registra una única devolución por el importe autorizado, con su motivo y vínculo a la operación correspondiente. Los saldos afectados se actualizan correctamente.'],
+    ['Generar remesas',
+      '1. Abrir generar remesas en un entorno de pruebas.\n2. Seleccionar los importes o movimientos pendientes admitidos.\n3. Revisar total, fecha y destino.\n4. Generar la remesa de prueba y consultar su referencia y detalle.',
+      'Se genera una remesa única cuyo total coincide con los elementos incluidos. Los movimientos quedan vinculados a ella y no se incluyen de nuevo indebidamente.'],
+    ['Histórico de remesas',
+      '1. Abrir histórico de remesas.\n2. Filtrar por un periodo con una remesa de prueba conocida.\n3. Abrir su detalle y comparar referencia, fecha, estado e importe.\n4. Consultar el justificante disponible sin generar otra remesa.',
+      'El listado respeta los filtros y el detalle coincide con la remesa seleccionada. La consulta o descarga no duplica remesas ni modifica importes.'],
+  ]),
+]
+
+export function fillCatalogInstructions<T extends CatalogAddition & { deleted?: unknown }>(items: T[]): T[] {
+  return items.map((item) => {
+    if (item.deleted) return item
+    const instructions = catalogAdditions.find((entry) => entry.title === item.title && entry.area === item.area &&
+      JSON.stringify(entry.groupPath || []) === JSON.stringify(item.groupPath || []))
+    if (!instructions) return item
+    return {
+      ...item,
+      steps: item.steps.trim() ? item.steps : instructions.steps,
+      expected: item.expected.trim() ? item.expected : instructions.expected,
+    }
+  })
+}
