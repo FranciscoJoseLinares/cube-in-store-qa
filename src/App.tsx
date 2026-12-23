@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Box, ClipboardCheck, LayoutDashboard, Lightbulb, Plus, Search, Settings, Trash2, TriangleAlert } from 'lucide-react'
+import { Box, ClipboardCheck, Database, LayoutDashboard, Lightbulb, Plus, Search, Settings, Trash2, TriangleAlert, Plug, Workflow, Tags, Info, Download, Upload, RotateCcw, Save, Check, ExternalLink, Table2 } from 'lucide-react'
 import { catalogAdditions, fillCatalogInstructions } from './catalogAdditions'
+import { cubeQaSpreadsheet } from './services/sheetsAdapter'
 
 type Status = 'Correcto' | 'Fallido' | 'Bloqueado' | 'Pendiente'
-type View = 'Resumen' | 'Versiones' | 'Pruebas' | 'Incidencias'
+type View = 'Resumen' | 'Versiones' | 'Pruebas' | 'Incidencias' | 'Configuración'
 
 type TestCase = {
   id: string
@@ -232,7 +233,7 @@ function App() {
             </button>
           ))}
         </nav>
-        <button className="settings" title="Configuración"><Settings size={18} /><span>Configuración</span></button>
+        <button className={view === 'Configuración' ? 'settings nav-active' : 'settings'} title="Configuración" onClick={() => setView('Configuración')}><Settings size={18} /><span>Configuración</span></button>
       </aside>
 
       <main>
@@ -248,6 +249,7 @@ function App() {
         {view === 'Versiones' && <VersionsView versions={versions} setVersions={setVersions} cases={cases} setCases={setCases} executions={executions} setExecutions={setExecutions} query={versionQuery} clearQuery={() => setVersionQuery('')} />}
         {view === 'Pruebas' && <CasesView cases={cases} setCases={setCases} renameCase={renameCase} renameGroup={renameGroup} query={caseQuery} />}
         {view === 'Incidencias' && <IncidentsView executions={executions} versions={versions} cases={cases} setExecutions={setExecutions} />}
+        {view === 'Configuración' && <SettingsView />}
       </main>
     </div>
   )
@@ -255,6 +257,200 @@ function App() {
 
 function StatusBadge({ status }: { status: Status }) {
   return <span className={`status status-${status.toLowerCase()}`}>{status}</span>
+}
+
+type SettingsSection = 'General' | 'Flujo de pedidos' | 'Catálogos' | 'Integraciones' | 'Datos' | 'Acerca de'
+
+function SettingsView() {
+  const [section, setSection] = useState<SettingsSection>('General')
+  const [dirty, setDirty] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [storeName, setStoreName] = useState(() => readStored('cis-store-name', 'TIENDA'))
+  const [zone, setZone] = useState(() => readStored('cis-store-zone', ''))
+  const [language, setLanguage] = useState(() => readStored('cis-language', 'Español'))
+  const [timezone, setTimezone] = useState(() => readStored('cis-timezone', 'Europe/Madrid'))
+  const [compact, setCompact] = useState(() => readStored('cis-compact-layout', true))
+  const [googleSheet, setGoogleSheet] = useState<string>(() => readStored('cis-google-sheet-url', cubeQaSpreadsheet.url))
+
+  const menu: { label: SettingsSection; icon: typeof Settings; description: string }[] = [
+    { label: 'General', icon: Settings, description: 'Aplicación y tienda' },
+    { label: 'Flujo de pedidos', icon: Workflow, description: 'Estados y tiempos' },
+    { label: 'Catálogos', icon: Tags, description: 'Pruebas y motivos' },
+    { label: 'Integraciones', icon: Plug, description: 'Google Sheets' },
+    { label: 'Datos', icon: Database, description: 'Copias y almacenamiento' },
+    { label: 'Acerca de', icon: Info, description: 'Versión y soporte' },
+  ]
+
+  const markDirty = () => {
+    setDirty(true)
+    setSaved(false)
+  }
+
+  const save = () => {
+    localStorage.setItem('cis-store-name', JSON.stringify(storeName))
+    localStorage.setItem('cis-store-zone', JSON.stringify(zone))
+    localStorage.setItem('cis-language', JSON.stringify(language))
+    localStorage.setItem('cis-timezone', JSON.stringify(timezone))
+    localStorage.setItem('cis-compact-layout', JSON.stringify(compact))
+    localStorage.setItem('cis-google-sheet-url', JSON.stringify(googleSheet))
+    setDirty(false)
+    setSaved(true)
+  }
+
+  const titleBySection: Record<SettingsSection, string> = {
+    'General': 'Configuración general',
+    'Flujo de pedidos': 'Flujo de pedidos',
+    'Catálogos': 'Catálogos',
+    'Integraciones': 'Integraciones',
+    'Datos': 'Datos locales',
+    'Acerca de': 'Acerca de Cube QA',
+  }
+
+  return (
+    <div className="content settings-layout">
+      <aside className="settings-menu panel" aria-label="Secciones de configuración">
+        <span className="eyebrow">CONFIGURACIÓN</span>
+        <nav>
+          {menu.map(({ label, icon: Icon, description }) => (
+            <button key={label} className={section === label ? 'settings-menu-active' : ''} onClick={() => setSection(label)}>
+              <span className="settings-menu-icon"><Icon size={17} /></span>
+              <span><strong>{label}</strong><small>{description}</small></span>
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <section className="settings-content panel">
+        <div className="settings-head">
+          <div><span className="eyebrow">PREFERENCIAS</span><h2>{titleBySection[section]}</h2></div>
+          {saved && <span className="saved-message"><Check size={15} /> Cambios guardados</span>}
+        </div>
+
+        {section === 'General' && (
+          <div className="settings-section">
+            <div className="settings-card">
+              <div className="settings-card-head"><div><h3>Identidad de la tienda</h3><p>Información usada para organizar la actividad local.</p></div></div>
+              <div className="settings-form-grid">
+                <label>Nombre o código de tienda<input value={storeName} onChange={(event) => { setStoreName(event.target.value); markDirty() }} placeholder="Ej. TIENDA" /></label>
+                <label>Zona o ubicación<input value={zone} onChange={(event) => { setZone(event.target.value); markDirty() }} placeholder="Ej. Madrid Sur" /></label>
+              </div>
+            </div>
+            <div className="settings-card">
+              <div className="settings-card-head"><div><h3>Idioma y formato</h3><p>Configuración de presentación de la aplicación.</p></div></div>
+              <div className="settings-form-grid">
+                <label>Idioma<select value={language} onChange={(event) => { setLanguage(event.target.value); markDirty() }}><option>Español</option><option>English</option><option>Français</option></select></label>
+                <label>Zona horaria<select value={timezone} onChange={(event) => { setTimezone(event.target.value); markDirty() }}><option>Europe/Madrid</option><option>Europe/Paris</option><option>Europe/London</option></select></label>
+              </div>
+            </div>
+            <div className="settings-card compact-card">
+              <div><h3>Diseño compacto</h3><p>Reduce espacios para tabletas y pantallas operativas.</p></div>
+              <label className="switch"><input type="checkbox" checked={compact} onChange={(event) => { setCompact(event.target.checked); markDirty() }} /><span /></label>
+            </div>
+          </div>
+        )}
+
+        {section === 'Flujo de pedidos' && (
+          <div className="settings-section">
+            <div className="settings-card">
+              <div className="settings-card-head"><div><h3>Estados del pedido</h3><p>Define el recorrido operativo que se sigue en tienda.</p></div></div>
+              <div className="order-flow" aria-label="Estados del flujo de pedidos">
+                {[
+                  ['1', 'Recibido', 'Pedido localizado'],
+                  ['2', 'Casilla asignada', 'Ubicación reservada'],
+                  ['3', 'Pedido localizado', 'Artículo encontrado'],
+                  ['4', 'Entregado', 'Pedido completado'],
+                ].map(([number, title, subtitle], index) => (
+                  <Fragment key={number}>
+                    <div className="flow-step"><span>{number}</span><strong>{title}</strong><small>{subtitle}</small></div>
+                    {index < 3 && <i aria-hidden="true">›</i>}
+                  </Fragment>
+                ))}
+              </div>
+            </div>
+            <div className="settings-card">
+              <div className="settings-card-head"><div><h3>Objetivos operativos</h3><p>Tiempos de referencia para supervisar el flujo.</p></div></div>
+              <div className="settings-form-grid">
+                <label>Asignar casilla<input type="number" defaultValue="10" onChange={markDirty} /><small>minutos</small></label>
+                <label>Completar entrega<input type="number" defaultValue="15" onChange={markDirty} /><small>minutos</small></label>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {section === 'Catálogos' && (
+          <div className="settings-section">
+            <div className="catalog-config-grid">
+              {[
+                ['Pruebas básicas', 'Incluidas automáticamente en nuevas versiones', '18'],
+                ['Tipos de incidencia', 'Motivos disponibles al registrar resultados', '6'],
+                ['Ideas de mejora', 'Sugerencias vinculadas a ejecuciones', '9'],
+                ['Versiones', 'Histórico y checklist asociado', '2'],
+              ].map(([title, description, count]) => (
+                <button className="catalog-config-card" key={title} onClick={markDirty}>
+                  <span><strong>{title}</strong><small>{description}</small></span><b>{count}</b>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {section === 'Integraciones' && (
+          <div className="settings-section">
+            <div className="integration-card">
+              <div className="integration-logo"><Plug size={20} /></div>
+              <div className="integration-info"><div><h3>Google Sheets</h3><span className="status status-correcto">Hoja asociada</span></div><p>{cubeQaSpreadsheet.title}. Pendiente de activar la sincronización mediante un endpoint seguro.</p></div>
+              <a className="sheet-open-link" href={cubeQaSpreadsheet.url} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Abrir</a>
+            </div>
+            <div className="settings-card">
+              <div className="settings-card-head"><div><h3>Hoja asociada</h3><p>Todas las áreas de la aplicación tienen su pestaña correspondiente. No se guardan credenciales en el navegador.</p></div></div>
+              <label className="sheet-url">URL de la base de datos<input value={googleSheet} onChange={(event) => { setGoogleSheet(event.target.value); markDirty() }} /></label>
+              <div className="sheet-mapping">
+                <div><strong>Versiones</strong><span>{cubeQaSpreadsheet.tables.versions}</span></div>
+                <div><strong>Catálogo de pruebas</strong><span>{cubeQaSpreadsheet.tables.testCases}</span></div>
+                <div><strong>Ejecuciones</strong><span>{cubeQaSpreadsheet.tables.executions}</span></div>
+                <div><strong>Incidencias y mejoras</strong><span>{cubeQaSpreadsheet.tables.incidents}</span></div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {section === 'Datos' && (
+          <div className="settings-section">
+            <div className="storage-banner"><Database size={20} /><div><strong>Almacenamiento local activo</strong><span>Los datos se conservan en este navegador hasta configurar Google Sheets.</span></div><b>2 versiones</b></div>
+            <a className="sheet-access-card" href={cubeQaSpreadsheet.url} target="_blank" rel="noreferrer">
+              <span className="sheet-access-icon"><Table2 size={21} /></span>
+              <span><strong>Abrir base de datos en Google Sheets</strong><small>{cubeQaSpreadsheet.title} · 4 pestañas asociadas</small></span>
+              <ExternalLink size={17} />
+            </a>
+            <div className="data-actions">
+              <button onClick={markDirty}><Download size={18} /><span><strong>Exportar datos</strong><small>Descargar una copia JSON</small></span></button>
+              <button onClick={markDirty}><Upload size={18} /><span><strong>Importar datos</strong><small>Restaurar desde una copia</small></span></button>
+              <button onClick={markDirty}><RotateCcw size={18} /><span><strong>Restaurar demostración</strong><small>Recuperar datos de ejemplo</small></span></button>
+              <button className="danger-action" onClick={markDirty}><Trash2 size={18} /><span><strong>Borrar datos locales</strong><small>Eliminar toda la información</small></span></button>
+            </div>
+          </div>
+        )}
+
+        {section === 'Acerca de' && (
+          <div className="settings-section">
+            <div className="about-card">
+              <div className="brand-mark">C</div>
+              <div><h3>Cube QA</h3><p>Aplicación de pruebas para Cube in Store.</p></div>
+              <span className="status status-correcto">Versión 0.1.0</span>
+            </div>
+            <div className="settings-card"><div className="settings-card-head"><div><h3>Información</h3><p>Estado general de la aplicación.</p></div></div><dl className="about-list"><div><dt>Persistencia</dt><dd>LocalStorage</dd></div><div><dt>Integración</dt><dd>No configurada</dd></div><div><dt>Entorno</dt><dd>Demostración</dd></div></dl></div>
+          </div>
+        )}
+
+        {section !== 'Acerca de' && (
+          <div className="settings-footer">
+            <button className="secondary-action" onClick={() => setDirty(false)}>Cancelar</button>
+            <button className="primary" disabled={!dirty} onClick={save}><Save size={16} /> Guardar cambios</button>
+          </div>
+        )}
+      </section>
+    </div>
+  )
 }
 
 function ChecklistStatus({ executions }: { executions: Execution[] }) {
@@ -648,20 +844,27 @@ function CasesView({ cases, setCases, renameCase, renameGroup, query }: { cases:
   }
 
   const renderItem = (item: TestCase, children: ReactNode[] = []): ReactNode => (
-    <div className="catalog-entry" key={item.id}>
-      <article className="case-card">
-        <CaseCode id={item.id} cases={cases} renameCase={renameCase} />
-        <div className="case-main">
-          <div className="case-top"><input className="area-input" value={item.area} onChange={(event) => updateCase(item.id, { area: event.target.value })} aria-label={`Área de ${item.id}`} /><label className="basic-toggle"><input type="checkbox" checked={Boolean(item.basic)} onChange={(event) => updateCase(item.id, { basic: event.target.checked })} /> Básica para futuras versiones</label></div>
-          <CaseTitle item={item} onSave={(title) => updateTitle(item, title)} />
-          <label>Pasos<textarea value={item.steps} onChange={(event) => updateCase(item.id, { steps: event.target.value })} /></label>
-          <label>Resultado esperado<textarea value={item.expected} onChange={(event) => updateCase(item.id, { expected: event.target.value })} /></label>
-          <div className="case-actions"><button type="button" className="add-subtest" onClick={() => setAdding({ type: 'case', id: item.id })}>Añadir subprueba a {item.title}</button><button type="button" className="delete-button" onClick={() => deleteFromCatalog(caseIdsForSelection(activeCases, item.id), item.title)}><Trash2 size={16} /> Eliminar {item.title}</button></div>
-        </div>
-      </article>
-      {adding?.type === 'case' && adding.id === item.id && renderForm()}
-      {children.length > 0 && <details className="catalog-disclosure" key={search ? 'search' : 'browse'} open={Boolean(search)}><summary className="subtests-summary"><strong>Subpruebas de {item.title}</strong></summary><div className="catalog-children">{children}</div></details>}
-    </div>
+    <details className="catalog-entry catalog-item-disclosure" key={`${item.id}-${search ? 'search' : 'browse'}`} open={Boolean(search)}>
+      <summary className="catalog-item-summary">
+        <span className="catalog-summary-code">{item.id}</span>
+        <span className="catalog-summary-title"><strong>{item.title}</strong><small>{item.area || 'Sin área'}{children.length > 0 ? ` · ${children.length} bloque(s) adicional(es)` : ''}</small></span>
+        {item.basic && <span className="catalog-basic-label">Básica</span>}
+      </summary>
+      <div className="catalog-item-body">
+        <article className="case-card">
+          <CaseCode id={item.id} cases={cases} renameCase={renameCase} />
+          <div className="case-main">
+            <div className="case-top"><input className="area-input" value={item.area} onChange={(event) => updateCase(item.id, { area: event.target.value })} aria-label={`Área de ${item.id}`} /><label className="basic-toggle"><input type="checkbox" checked={Boolean(item.basic)} onChange={(event) => updateCase(item.id, { basic: event.target.checked })} /> Básica para futuras versiones</label></div>
+            <CaseTitle item={item} onSave={(title) => updateTitle(item, title)} />
+            <label>Pasos<textarea value={item.steps} onChange={(event) => updateCase(item.id, { steps: event.target.value })} /></label>
+            <label>Resultado esperado<textarea value={item.expected} onChange={(event) => updateCase(item.id, { expected: event.target.value })} /></label>
+            <div className="case-actions"><button type="button" className="add-subtest" onClick={() => setAdding({ type: 'case', id: item.id })}>Añadir subprueba a {item.title}</button><button type="button" className="delete-button" onClick={() => deleteFromCatalog(caseIdsForSelection(activeCases, item.id), item.title)}><Trash2 size={16} /> Eliminar {item.title}</button></div>
+          </div>
+        </article>
+        {adding?.type === 'case' && adding.id === item.id && renderForm()}
+        {children.length > 0 && <details className="catalog-disclosure" key={search ? 'search' : 'browse'} open={Boolean(search)}><summary className="subtests-summary"><strong>Subpruebas de {item.title}</strong></summary><div className="catalog-children">{children}</div></details>}
+      </div>
+    </details>
   )
 
   const renderNode = (node: PathNode<TestCase>): ReactNode => {
@@ -678,14 +881,20 @@ function CasesView({ cases, setCases, renameCase, renameGroup, query }: { cases:
 
   return (
     <div className="content">
-      <section className="panel">
-        <div className="panel-head"><div><span className="eyebrow">CATÁLOGO</span><h3>Pruebas editables</h3><p className="catalog-help">Al añadir una prueba con subpruebas se incluyen todas. Las pruebas básicas se añaden a las futuras versiones.</p></div><button type="button" onClick={() => setAdding({ type: 'root' })}>Crear prueba con subpruebas</button></div>
-        {adding?.type === 'root' && renderForm()}
-        <div className="case-list">
-          {root.items.map((item) => renderItem(item))}{root.children.map(renderNode)}
-          {matches.length === 0 && <div className="empty-state">No hay pruebas que coincidan con la búsqueda.</div>}
+      <details className="panel catalog-master-disclosure" key={search ? 'catalog-search' : 'catalog-browse'} open={Boolean(search)}>
+        <summary className="catalog-master-summary">
+          <span><span className="eyebrow">CATÁLOGO</span><strong>Pruebas editables</strong></span>
+          <span className="catalog-master-count">{activeCases.length} pruebas</span>
+        </summary>
+        <div className="catalog-master-body">
+          <div className="panel-head"><p className="catalog-help">Abre una prueba para verla o editarla. Las pruebas básicas se añaden a las futuras versiones.</p><button type="button" onClick={() => setAdding({ type: 'root' })}>Crear prueba con subpruebas</button></div>
+          {adding?.type === 'root' && renderForm()}
+          <div className="case-list">
+            {root.items.map((item) => renderItem(item))}{root.children.map(renderNode)}
+            {matches.length === 0 && <div className="empty-state">No hay pruebas que coincidan con la búsqueda.</div>}
+          </div>
         </div>
-      </section>
+      </details>
       <details className="panel trash-panel"><summary>Pruebas eliminadas · {trash.size} grupo(s)</summary><p>Se pueden recuperar durante 30 días. Los resultados de versiones anteriores se conservan.</p>
         {[...trash.values()].sort((a, b) => b.deleted.at.localeCompare(a.deleted.at)).map(({ deleted, count }) => <div className="trash-row" key={deleted.batch}><div><strong>{deleted.label}</strong><small>{count} prueba(s) · Recuperable hasta {new Date(Date.parse(deleted.at) + recoveryPeriod).toLocaleString('es-ES')}</small></div><button type="button" onClick={() => restoreBatch(deleted.batch)}>Recuperar</button></div>)}
         {trash.size === 0 && <p>No hay pruebas disponibles para recuperar.</p>}

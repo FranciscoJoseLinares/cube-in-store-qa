@@ -22,7 +22,7 @@ Aplicación web interna para registrar y revisar pruebas de nuevas versiones de 
 
 ## Datos
 
-La primera versión utiliza datos locales de demostración mediante `localStorage`. Cuando Google Sheets esté configurado, la integración se realizará a través de `src/services/sheetsAdapter.ts`, sin secretos en el frontend.
+La primera versión utiliza datos locales de demostración mediante `localStorage`. La hoja [Cube in Store QA - Database](https://docs.google.com/spreadsheets/d/1Qg-5yhGcQo9aquzES0EhXV20yRBpW6w_a8DuKSZRM1E/edit) ya está asociada como referencia en `src/services/sheetsAdapter.ts`. La sincronización se realizará mediante un endpoint aprobado, sin secretos en el frontend.
 
 ## Desarrollo
 
@@ -33,4 +33,4 @@ npm run dev
 
 ## Google Sheets
 
-La integración prevista usa una hoja compartida con pestañas separadas para versiones, casos, ejecuciones e incidencias. El frontend llamará a un endpoint aprobado de Google Apps Script publicado por la organización.
+La hoja asociada usa las pestañas `versions`, `test_cases`, `executions` e `incidents`. El frontend llamará a un endpoint aprobado de Google Apps Script publicado por la organización; mientras tanto, los datos de demostración continúan en `localStorage`.
