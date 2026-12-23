@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Box, ClipboardCheck, Database, LayoutDashboard, Lightbulb, Plus, Search, Settings, Trash2, TriangleAlert, Plug, Workflow, Tags, Info, Download, Upload, RotateCcw, Save, Check, ExternalLink, Table2 } from 'lucide-react'
+import { Box, ClipboardCheck, Database, LayoutDashboard, Lightbulb, Plus, Search, Settings, Trash2, TriangleAlert, Plug, Workflow, Tags, Info, Download, Upload, RotateCcw, Save, Check, ExternalLink, Table2, ChevronsDownUp, ChevronsUpDown, RefreshCw } from 'lucide-react'
 import { catalogAdditions, fillCatalogInstructions } from './catalogAdditions'
-import { cubeQaSpreadsheet } from './services/sheetsAdapter'
+import { AppsScriptSheetsAdapter, cubeQaSpreadsheet } from './services/sheetsAdapter'
 
 type Status = 'Correcto' | 'Fallido' | 'Bloqueado' | 'Pendiente'
 type View = 'Resumen' | 'Versiones' | 'Pruebas' | 'Incidencias' | 'Configuración'
@@ -42,6 +42,9 @@ type Execution = {
   failure: string
   comments: string
   improvement: boolean
+  incidentPriority?: 'Baja' | 'Media' | 'Alta' | 'Crítica'
+  incidentOwner?: string
+  incidentState?: 'Abierta' | 'En revisión' | 'Resuelta'
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -180,7 +183,18 @@ function nextExecutionId(executions: Execution[]) {
 }
 
 function pendingExecution(id: number, version: CubeVersion, caseId: string): Execution {
-  return { id, versionId: version.id, caseId, status: 'Pendiente', tester: '', date: version.date, failure: '', comments: '', improvement: false }
+  return { id, versionId: version.id, caseId, status: 'Pendiente', tester: '', date: version.date, failure: '', comments: '', improvement: false, incidentPriority: 'Media', incidentOwner: '', incidentState: 'Abierta' }
+}
+
+type BackupData = { format: 'cube-in-store-qa'; version: 1; exportedAt: string; cases: TestCase[]; versions: CubeVersion[]; executions: Execution[] }
+
+function isBackupData(value: unknown): value is BackupData {
+  if (!value || typeof value !== 'object') return false
+  const data = value as Partial<BackupData>
+  return data.format === 'cube-in-store-qa' && data.version === 1 &&
+    Array.isArray(data.cases) && data.cases.every((item) => item && typeof item.id === 'string' && typeof item.title === 'string') &&
+    Array.isArray(data.versions) && data.versions.every((item) => item && typeof item.id === 'string' && typeof item.number === 'string') &&
+    Array.isArray(data.executions) && data.executions.every((item) => item && typeof item.id === 'number' && typeof item.caseId === 'string')
 }
 
 function App() {
@@ -249,7 +263,7 @@ function App() {
         {view === 'Versiones' && <VersionsView versions={versions} setVersions={setVersions} cases={cases} setCases={setCases} executions={executions} setExecutions={setExecutions} query={versionQuery} clearQuery={() => setVersionQuery('')} />}
         {view === 'Pruebas' && <CasesView cases={cases} setCases={setCases} renameCase={renameCase} renameGroup={renameGroup} query={caseQuery} />}
         {view === 'Incidencias' && <IncidentsView executions={executions} versions={versions} cases={cases} setExecutions={setExecutions} />}
-        {view === 'Configuración' && <SettingsView />}
+        {view === 'Configuración' && <SettingsView cases={cases} setCases={setCases} versions={versions} setVersions={setVersions} executions={executions} setExecutions={setExecutions} />}
       </main>
     </div>
   )
@@ -261,7 +275,14 @@ function StatusBadge({ status }: { status: Status }) {
 
 type SettingsSection = 'General' | 'Flujo de pedidos' | 'Catálogos' | 'Integraciones' | 'Datos' | 'Acerca de'
 
-function SettingsView() {
+function SettingsView({ cases, setCases, versions, setVersions, executions, setExecutions }: {
+  cases: TestCase[]
+  setCases: (items: TestCase[]) => void
+  versions: CubeVersion[]
+  setVersions: (items: CubeVersion[]) => void
+  executions: Execution[]
+  setExecutions: (items: Execution[]) => void
+}) {
   const [section, setSection] = useState<SettingsSection>('General')
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -271,6 +292,10 @@ function SettingsView() {
   const [timezone, setTimezone] = useState(() => readStored('cis-timezone', 'Europe/Madrid'))
   const [compact, setCompact] = useState(() => readStored('cis-compact-layout', true))
   const [googleSheet, setGoogleSheet] = useState<string>(() => readStored('cis-google-sheet-url', cubeQaSpreadsheet.url))
+  const [appsScriptEndpoint, setAppsScriptEndpoint] = useState<string>(() => readStored('cis-apps-script-endpoint', ''))
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'success' | 'error'>(() => readStored('cis-last-sync-error', '') ? 'error' : 'idle')
+  const [syncMessage, setSyncMessage] = useState(() => readStored('cis-last-sync-error', '') || readStored('cis-last-sync-at', ''))
+  const [dataError, setDataError] = useState('')
 
   const menu: { label: SettingsSection; icon: typeof Settings; description: string }[] = [
     { label: 'General', icon: Settings, description: 'Aplicación y tienda' },
@@ -293,7 +318,89 @@ function SettingsView() {
     localStorage.setItem('cis-timezone', JSON.stringify(timezone))
     localStorage.setItem('cis-compact-layout', JSON.stringify(compact))
     localStorage.setItem('cis-google-sheet-url', JSON.stringify(googleSheet))
+    localStorage.setItem('cis-apps-script-endpoint', JSON.stringify(appsScriptEndpoint))
     setDirty(false)
+    setSaved(true)
+  }
+
+  const cancelChanges = () => {
+    setStoreName(readStored('cis-store-name', 'TIENDA'))
+    setZone(readStored('cis-store-zone', ''))
+    setLanguage(readStored('cis-language', 'Español'))
+    setTimezone(readStored('cis-timezone', 'Europe/Madrid'))
+    setCompact(readStored('cis-compact-layout', true))
+    setGoogleSheet(readStored('cis-google-sheet-url', cubeQaSpreadsheet.url))
+    setAppsScriptEndpoint(readStored('cis-apps-script-endpoint', ''))
+    setDirty(false)
+    setSaved(false)
+  }
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!dirty) return
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  const syncNow = async () => {
+    setSyncState('syncing')
+    setSyncMessage('')
+    try {
+      await new AppsScriptSheetsAdapter(appsScriptEndpoint.trim()).sync({ cases, versions, executions })
+      const syncedAt = new Date().toLocaleString('es-ES')
+      localStorage.setItem('cis-last-sync-at', JSON.stringify(syncedAt))
+      localStorage.removeItem('cis-last-sync-error')
+      setSyncState('success')
+      setSyncMessage(syncedAt)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'No se pudo sincronizar con Google Sheets.'
+      localStorage.setItem('cis-last-sync-error', JSON.stringify(message))
+      setSyncState('error')
+      setSyncMessage(message)
+    }
+  }
+
+  const exportData = () => {
+    const backup: BackupData = { format: 'cube-in-store-qa', version: 1, exportedAt: new Date().toISOString(), cases, versions, executions }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `cube-qa-backup-${today()}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const importData = async (file?: File) => {
+    if (!file) return
+    setDataError('')
+    try {
+      const data: unknown = JSON.parse(await file.text())
+      if (!isBackupData(data)) throw new Error('El archivo no tiene un formato de copia válido.')
+      if (!window.confirm(`Importar ${data.cases.length} pruebas, ${data.versions.length} versiones y ${data.executions.length} ejecuciones? Los datos actuales se sustituirán.`)) return
+      setCases(data.cases)
+      setVersions(data.versions)
+      setExecutions(data.executions)
+      setSaved(true)
+    } catch (error) {
+      setDataError(error instanceof Error ? error.message : 'No se pudo leer la copia.')
+    }
+  }
+
+  const restoreDemo = () => {
+    if (!window.confirm('¿Restaurar los datos de demostración? Se sustituirán las pruebas, versiones y ejecuciones actuales.')) return
+    setCases(fillCatalogInstructions(initialCases))
+    setVersions(initialVersions)
+    setExecutions(initialExecutions)
+    localStorage.removeItem('cis-catalog-expanded-v2')
+  }
+
+  const clearData = () => {
+    if (!window.confirm('¿Borrar todos los datos locales? Exporta primero una copia si necesitas recuperarlos.')) return
+    setCases([])
+    setVersions([])
+    setExecutions([])
     setSaved(true)
   }
 
@@ -403,12 +510,17 @@ function SettingsView() {
             </div>
             <div className="settings-card">
               <div className="settings-card-head"><div><h3>Hoja asociada</h3><p>Todas las áreas de la aplicación tienen su pestaña correspondiente. No se guardan credenciales en el navegador.</p></div></div>
-              <label className="sheet-url">URL de la base de datos<input value={googleSheet} onChange={(event) => { setGoogleSheet(event.target.value); markDirty() }} /></label>
+              <label className="sheet-url">URL de la base de datos<input value={cubeQaSpreadsheet.url} readOnly /></label>
+              <label className="sheet-url">Endpoint de Google Apps Script<input type="url" value={appsScriptEndpoint} onChange={(event) => { setAppsScriptEndpoint(event.target.value); markDirty() }} placeholder="https://script.google.com/macros/s/.../exec" /></label>
               <div className="sheet-mapping">
                 <div><strong>Versiones</strong><span>{cubeQaSpreadsheet.tables.versions}</span></div>
                 <div><strong>Catálogo de pruebas</strong><span>{cubeQaSpreadsheet.tables.testCases}</span></div>
                 <div><strong>Ejecuciones</strong><span>{cubeQaSpreadsheet.tables.executions}</span></div>
                 <div><strong>Incidencias y mejoras</strong><span>{cubeQaSpreadsheet.tables.incidents}</span></div>
+              </div>
+              <div className="sync-controls">
+                <button className="secondary-action" disabled={syncState === 'syncing' || !appsScriptEndpoint.trim()} onClick={syncNow}><RefreshCw className={syncState === 'syncing' ? 'spin' : ''} size={16} /> {syncState === 'syncing' ? 'Sincronizando…' : 'Sincronizar ahora'}</button>
+                <span className={`sync-message sync-${syncState}`}>{syncState === 'success' ? `Última sincronización: ${syncMessage}` : syncState === 'error' ? syncMessage : appsScriptEndpoint ? 'Endpoint configurado' : 'Añade un endpoint autorizado para activar la sincronización.'}</span>
               </div>
             </div>
           </div>
@@ -416,18 +528,19 @@ function SettingsView() {
 
         {section === 'Datos' && (
           <div className="settings-section">
-            <div className="storage-banner"><Database size={20} /><div><strong>Almacenamiento local activo</strong><span>Los datos se conservan en este navegador hasta configurar Google Sheets.</span></div><b>2 versiones</b></div>
+            <div className="storage-banner"><Database size={20} /><div><strong>Guardado local automático</strong><span>Pruebas, versiones y ejecuciones se guardan automáticamente en este navegador.</span></div><b>{versions.length} versiones</b></div>
             <a className="sheet-access-card" href={cubeQaSpreadsheet.url} target="_blank" rel="noreferrer">
               <span className="sheet-access-icon"><Table2 size={21} /></span>
               <span><strong>Abrir base de datos en Google Sheets</strong><small>{cubeQaSpreadsheet.title} · 4 pestañas asociadas</small></span>
               <ExternalLink size={17} />
             </a>
             <div className="data-actions">
-              <button onClick={markDirty}><Download size={18} /><span><strong>Exportar datos</strong><small>Descargar una copia JSON</small></span></button>
-              <button onClick={markDirty}><Upload size={18} /><span><strong>Importar datos</strong><small>Restaurar desde una copia</small></span></button>
-              <button onClick={markDirty}><RotateCcw size={18} /><span><strong>Restaurar demostración</strong><small>Recuperar datos de ejemplo</small></span></button>
-              <button className="danger-action" onClick={markDirty}><Trash2 size={18} /><span><strong>Borrar datos locales</strong><small>Eliminar toda la información</small></span></button>
+              <button onClick={exportData}><Download size={18} /><span><strong>Exportar datos</strong><small>Descargar una copia JSON</small></span></button>
+              <label className="data-action-button"><Upload size={18} /><span><strong>Importar datos</strong><small>Restaurar desde una copia</small></span><input type="file" accept="application/json,.json" onChange={(event) => { void importData(event.target.files?.[0]); event.target.value = '' }} /></label>
+              <button onClick={restoreDemo}><RotateCcw size={18} /><span><strong>Restaurar demostración</strong><small>Recuperar datos de ejemplo</small></span></button>
+              <button className="danger-action" onClick={clearData}><Trash2 size={18} /><span><strong>Borrar datos locales</strong><small>Eliminar toda la información</small></span></button>
             </div>
+            {dataError && <p className="form-error" role="alert">{dataError}</p>}
           </div>
         )}
 
@@ -438,13 +551,13 @@ function SettingsView() {
               <div><h3>Cube QA</h3><p>Aplicación de pruebas para Cube in Store.</p></div>
               <span className="status status-correcto">Versión 0.1.0</span>
             </div>
-            <div className="settings-card"><div className="settings-card-head"><div><h3>Información</h3><p>Estado general de la aplicación.</p></div></div><dl className="about-list"><div><dt>Persistencia</dt><dd>LocalStorage</dd></div><div><dt>Integración</dt><dd>No configurada</dd></div><div><dt>Entorno</dt><dd>Demostración</dd></div></dl></div>
+            <div className="settings-card"><div className="settings-card-head"><div><h3>Información</h3><p>Estado general de la aplicación.</p></div></div><dl className="about-list"><div><dt>Persistencia</dt><dd>LocalStorage</dd></div><div><dt>Integración</dt><dd>{appsScriptEndpoint ? 'Endpoint configurado' : 'Hoja asociada, sincronización pendiente'}</dd></div><div><dt>Entorno</dt><dd>Web de pruebas</dd></div></dl></div>
           </div>
         )}
 
         {section !== 'Acerca de' && (
           <div className="settings-footer">
-            <button className="secondary-action" onClick={() => setDirty(false)}>Cancelar</button>
+            <button className="secondary-action" disabled={!dirty} onClick={cancelChanges}>Cancelar</button>
             <button className="primary" disabled={!dirty} onClick={save}><Save size={16} /> Guardar cambios</button>
           </div>
         )}
@@ -533,6 +646,7 @@ function VersionsView({ versions, setVersions, cases, setCases, executions, setE
   const [draftDescription, setDraftDescription] = useState('')
   const [addingCase, setAddingCase] = useState(false)
   const [statusFilter, setStatusFilter] = useState<'Todos' | CubeVersion['status']>('Todos')
+  const [executionFilter, setExecutionFilter] = useState<'Todas' | Status>('Todas')
 
   const filteredVersions = [...versions].filter((version) =>
     (statusFilter === 'Todos' || version.status === statusFilter) &&
@@ -540,6 +654,9 @@ function VersionsView({ versions, setVersions, cases, setCases, executions, setE
   ).sort((a, b) => b.date.localeCompare(a.date))
   const selected = filteredVersions.find((item) => item.id === selectedId) || filteredVersions[0]
   const selectedExecutions = selected ? executions.filter((item) => item.versionId === selected.id) : []
+  const checklistExecutions = selectedExecutions.filter((item) => executionFilter === 'Todas' || item.status === executionFilter)
+  const completedCount = selectedExecutions.filter((item) => item.status !== 'Pendiente').length
+  const coverage = selectedExecutions.length ? Math.round((completedCount / selectedExecutions.length) * 100) : 0
   const availableCases = cases.filter((item) => !item.deleted)
   const paths = groupPaths(availableCases)
 
@@ -568,11 +685,25 @@ function VersionsView({ versions, setVersions, cases, setCases, executions, setE
 
   const updateVersion = (patch: Partial<CubeVersion>) => {
     if (!selected) return
+    if (patch.status === 'Validada') {
+      const invalid = selectedExecutions.some((item) => item.status === 'Fallido' || item.status === 'Bloqueado' || item.status === 'Pendiente')
+      if (invalid) {
+        window.alert('No se puede validar la versión mientras haya pruebas pendientes, fallidas o bloqueadas.')
+        return
+      }
+    }
     setVersions(versions.map((item) => item.id === selected.id ? { ...item, ...patch } : item))
   }
 
   const updateExecution = (id: number, patch: Partial<Execution>) => {
-    setExecutions(executions.map((item) => item.id === id ? { ...item, ...patch } : item))
+    const updated = executions.map((item) => item.id === id ? { ...item, ...patch } : item)
+    setExecutions(updated)
+    if (selected && patch.status) {
+      const hasIncident = updated.some((item) => item.versionId === selected.id && (item.status === 'Fallido' || item.status === 'Bloqueado'))
+      setVersions(versions.map((item) => item.id === selected.id
+        ? { ...item, status: hasIncident ? 'Con incidencias' : item.status === 'Con incidencias' ? 'En curso' : item.status }
+        : item))
+    }
   }
 
   const addCaseToVersion = (value: string) => {
@@ -629,12 +760,13 @@ function VersionsView({ versions, setVersions, cases, setCases, executions, setE
           <div><span className="eyebrow">VERSIÓN</span><input className="version-title" value={selected.number} onChange={(event) => updateVersion({ number: event.target.value })} /></div>
           <div className="version-head-actions"><select value={selected.status} onChange={(event) => updateVersion({ status: event.target.value as CubeVersion['status'] })}><option>En curso</option><option>Validada</option><option>Con incidencias</option></select><button type="button" className="delete-button" onClick={deleteVersion}><Trash2 size={16} /> Eliminar versión</button></div>
         </div>
+        <div className="coverage-strip"><div><span>Cobertura de ejecución</span><strong>{coverage}% · {completedCount}/{selectedExecutions.length}</strong></div><div className="progress-track"><span style={{ width: `${coverage}%` }} /></div></div>
         <div className="version-fields"><label>Fecha de publicación<input type="date" value={selected.date} onChange={(event) => updateVersion({ date: event.target.value })} /></label></div>
         <label className="description-field">Novedades<textarea value={selected.description} onChange={(event) => updateVersion({ description: event.target.value })} placeholder="Describe las novedades de esta versión" /></label>
 
         <details className="checklist-disclosure" key={selected.id}>
           <summary className="checklist-summary"><span><span className="eyebrow">CHECKLIST</span><strong>Pruebas de la versión</strong></span><ChecklistStatus executions={selectedExecutions} /></summary>
-        <div className="checklist-head"><div className="checklist-actions"><label> Añadir prueba desde catálogo
+        <div className="checklist-head"><div className="checklist-actions"><label>Mostrar pruebas<select value={executionFilter} onChange={(event) => setExecutionFilter(event.target.value as typeof executionFilter)}><option>Todas</option><option>Pendiente</option><option>Correcto</option><option>Fallido</option><option>Bloqueado</option></select></label><label> Añadir prueba desde catálogo
           <select value="" onChange={(event) => addCaseToVersion(event.target.value)}>
             <option value="" disabled>Seleccionar...</option>
             <optgroup label="Añadir grupo completo">
@@ -653,8 +785,8 @@ function VersionsView({ versions, setVersions, cases, setCases, executions, setE
         {addingCase && <NewCaseForm onSave={createCaseForVersion} onCancel={() => setAddingCase(false)} />}
 
         <div className="checklist">
-          <Checklist executions={selectedExecutions} cases={cases} selectedGroups={selected.selectedGroups || []} updateExecution={updateExecution} deleteFromVersion={deleteFromVersion} />
-          {selectedExecutions.length === 0 && <div className="empty-state">Añade pruebas desde el catálogo para comenzar el checklist.</div>}
+          <Checklist executions={checklistExecutions} cases={cases} selectedGroups={selected.selectedGroups || []} updateExecution={updateExecution} deleteFromVersion={deleteFromVersion} />
+          {checklistExecutions.length === 0 && <div className="empty-state">{selectedExecutions.length ? 'No hay pruebas con el estado seleccionado.' : 'Añade pruebas desde el catálogo para comenzar el checklist.'}</div>}
         </div>
         </details>
       </section>}
@@ -770,7 +902,7 @@ function CasesView({ cases, setCases, renameCase, renameGroup, query }: { cases:
     item.groupPath?.[item.groupPath.length - 1] === item.title &&
     matches.some((match) => startsWithPath(match.groupPath, item.groupPath!))
   ))
-  const root = buildPathTree(visible, (item) => item.groupPath)
+  const root = buildPathTree(visible, (item) => item.groupPath || [item.area || 'Sin área'])
   const trash = new Map<string, { deleted: NonNullable<TestCase['deleted']>; count: number }>()
   for (const item of cases) {
     if (!item.deleted || Date.now() - Date.parse(item.deleted.at) >= recoveryPeriod) continue
@@ -779,6 +911,7 @@ function CasesView({ cases, setCases, renameCase, renameGroup, query }: { cases:
     else trash.set(item.deleted.batch, { deleted: item.deleted, count: 1 })
   }
   const [adding, setAdding] = useState<{ type: 'root' } | { type: 'group'; path: string[] } | { type: 'case'; id: string } | null>(null)
+  const [expandAll, setExpandAll] = useState(false)
 
   const updateCase = (id: string, patch: Partial<TestCase>) => {
     setCases(cases.map((item) => item.id === id ? { ...item, ...patch } : item))
@@ -844,7 +977,7 @@ function CasesView({ cases, setCases, renameCase, renameGroup, query }: { cases:
   }
 
   const renderItem = (item: TestCase, children: ReactNode[] = []): ReactNode => (
-    <details className="catalog-entry catalog-item-disclosure" key={`${item.id}-${search ? 'search' : 'browse'}`} open={Boolean(search)}>
+    <details className="catalog-entry catalog-item-disclosure" key={`${item.id}-${search ? 'search' : 'browse'}-${expandAll}`} open={Boolean(search) || expandAll}>
       <summary className="catalog-item-summary">
         <span className="catalog-summary-code">{item.id}</span>
         <span className="catalog-summary-title"><strong>{item.title}</strong><small>{item.area || 'Sin área'}{children.length > 0 ? ` · ${children.length} bloque(s) adicional(es)` : ''}</small></span>
@@ -862,7 +995,7 @@ function CasesView({ cases, setCases, renameCase, renameGroup, query }: { cases:
           </div>
         </article>
         {adding?.type === 'case' && adding.id === item.id && renderForm()}
-        {children.length > 0 && <details className="catalog-disclosure" key={search ? 'search' : 'browse'} open={Boolean(search)}><summary className="subtests-summary"><strong>Subpruebas de {item.title}</strong></summary><div className="catalog-children">{children}</div></details>}
+        {children.length > 0 && <details className="catalog-disclosure" key={`${search ? 'search' : 'browse'}-${expandAll}`} open={Boolean(search) || expandAll}><summary className="subtests-summary"><strong>Subpruebas de {item.title}</strong><span className="count">{children.length}</span></summary><div className="catalog-children">{children}</div></details>}
       </div>
     </details>
   )
@@ -871,8 +1004,9 @@ function CasesView({ cases, setCases, renameCase, renameGroup, query }: { cases:
     const parent = node.items.find((item) => item.title === node.name)
     const children = [...node.items.filter((item) => item !== parent).map((item) => renderItem(item)), ...node.children.map(renderNode)]
     if (parent) return renderItem(parent, children)
-    return <details className="catalog-group" key={`${JSON.stringify(node.path)}-${search ? 'search' : 'browse'}`} open={Boolean(search)}>
-      <summary className="subtests-summary"><strong>{node.name}</strong></summary>
+    const descendantCount = children.length
+    return <details className="catalog-group" key={`${JSON.stringify(node.path)}-${search ? 'search' : 'browse'}-${expandAll}`} open={Boolean(search) || expandAll}>
+      <summary className="subtests-summary"><strong>{node.name}</strong><span className="count">{descendantCount}</span></summary>
       <div className="group-heading"><span className="subtests-label">Subpruebas</span><div className="group-actions"><button type="button" onClick={() => setAdding({ type: 'group', path: node.path })}>Añadir subprueba</button><button type="button" className="delete-button" onClick={() => deleteFromCatalog(activeCases.filter((item) => startsWithPath(item.groupPath, node.path)).map((item) => item.id), node.name)}><Trash2 size={16} /> Eliminar grupo</button></div></div>
       {adding?.type === 'group' && JSON.stringify(adding.path) === JSON.stringify(node.path) && renderForm()}
       <div className="catalog-children">{children}</div>
@@ -887,7 +1021,7 @@ function CasesView({ cases, setCases, renameCase, renameGroup, query }: { cases:
           <span className="catalog-master-count">{activeCases.length} pruebas</span>
         </summary>
         <div className="catalog-master-body">
-          <div className="panel-head"><p className="catalog-help">Abre una prueba para verla o editarla. Las pruebas básicas se añaden a las futuras versiones.</p><button type="button" onClick={() => setAdding({ type: 'root' })}>Crear prueba con subpruebas</button></div>
+          <div className="panel-head"><p className="catalog-help">Abre una prueba para verla o editarla. Las pruebas básicas se añaden a las futuras versiones.</p><div className="catalog-toolbar"><button type="button" className="secondary-action" onClick={() => setExpandAll((value) => !value)}>{expandAll ? <ChevronsUpDown size={15} /> : <ChevronsDownUp size={15} />}{expandAll ? 'Minimizar todo' : 'Expandir todo'}</button><button type="button" onClick={() => setAdding({ type: 'root' })}>Crear prueba con subpruebas</button></div></div>
           {adding?.type === 'root' && renderForm()}
           <div className="case-list">
             {root.items.map((item) => renderItem(item))}{root.children.map(renderNode)}
@@ -911,6 +1045,7 @@ function IncidentsView({ executions, versions, cases, setExecutions }: {
 }) {
   const incidents = executions.filter((item) => item.status === 'Fallido' || item.status === 'Bloqueado')
   const improvements = executions.filter((item) => item.improvement)
+  const openCount = incidents.filter((item) => (item.incidentState || 'Abierta') !== 'Resuelta').length
 
   const toggleImprovement = (id: number) => {
     setExecutions(executions.map((item) => item.id === id ? { ...item, improvement: !item.improvement } : item))
@@ -919,7 +1054,7 @@ function IncidentsView({ executions, versions, cases, setExecutions }: {
   return (
     <div className="content">
       <section className="panel">
-        <div className="panel-head"><div><span className="eyebrow">SEGUIMIENTO</span><h3>Incidencias y mejoras</h3></div><span className="count">{incidents.length} abiertas</span></div>
+        <div className="panel-head"><div><span className="eyebrow">SEGUIMIENTO</span><h3>Incidencias y mejoras</h3></div><span className="count">{openCount} abiertas · {incidents.length} total</span></div>
         <div className="incident-list">
           {incidents.map((item) => {
             const testCase = cases.find((test) => test.id === item.caseId)
@@ -927,8 +1062,8 @@ function IncidentsView({ executions, versions, cases, setExecutions }: {
             return (
               <article className="incident-card" key={item.id}>
                 {item.status === 'Bloqueado' ? <TriangleAlert size={18} /> : <TriangleAlert size={18} />}
-                <div><strong>{item.caseId} · {testCase?.title}</strong><span>{version?.number} · {item.date}</span><p>{item.failure || 'Sin descripción del fallo.'}</p>{item.comments && <p className="incident-comment">{item.comments}</p>}</div>
-                <div className="incident-actions"><StatusBadge status={item.status} /><button className={item.improvement ? 'idea-active' : ''} onClick={() => toggleImprovement(item.id)}><Lightbulb size={15} /> Mejora</button></div>
+                <div className="incident-details"><strong>{item.caseId} · {testCase?.title}</strong><span>{version?.number} · {item.date}</span><p>{item.failure || 'Sin descripción del fallo.'}</p>{item.comments && <p className="incident-comment">{item.comments}</p>}<div className="incident-fields"><label>Prioridad<select value={item.incidentPriority || 'Media'} onChange={(event) => setExecutions(executions.map((execution) => execution.id === item.id ? { ...execution, incidentPriority: event.target.value as Execution['incidentPriority'] } : execution))}><option>Baja</option><option>Media</option><option>Alta</option><option>Crítica</option></select></label><label>Responsable<input value={item.incidentOwner || ''} onChange={(event) => setExecutions(executions.map((execution) => execution.id === item.id ? { ...execution, incidentOwner: event.target.value } : execution))} placeholder="Sin asignar" /></label><label>Estado<select value={item.incidentState || 'Abierta'} onChange={(event) => setExecutions(executions.map((execution) => execution.id === item.id ? { ...execution, incidentState: event.target.value as Execution['incidentState'] } : execution))}><option>Abierta</option><option>En revisión</option><option>Resuelta</option></select></label></div></div>
+                <div className="incident-actions"><StatusBadge status={item.status} /><span className={`incident-state state-${(item.incidentState || 'Abierta').toLowerCase().replace(' ', '-')}`}>{item.incidentState || 'Abierta'}</span><button className={item.improvement ? 'idea-active' : ''} onClick={() => toggleImprovement(item.id)}><Lightbulb size={15} /> Mejora</button></div>
               </article>
             )
           })}

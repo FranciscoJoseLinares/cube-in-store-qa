@@ -15,6 +15,7 @@ export interface SheetsAdapter {
   listExecutions(): Promise<unknown[]>
   saveExecution(execution: unknown): Promise<void>
   saveIncident(incident: unknown): Promise<void>
+  sync(payload: unknown): Promise<unknown>
 }
 
 export const cubeQaSpreadsheet = {
@@ -36,8 +37,32 @@ export class LocalDemoAdapter implements SheetsAdapter {
   async listExecutions() { return [] }
   async saveExecution() {}
   async saveIncident() {}
+  async sync() { throw new Error('Configura el endpoint autorizado antes de sincronizar.') }
 }
 
-// The spreadsheet reference is associated now. Network synchronization must
-// be implemented by an approved Apps Script endpoint with no frontend secrets.
-export const qaDataAdapter: SheetsAdapter = new LocalDemoAdapter()
+export class AppsScriptSheetsAdapter implements SheetsAdapter {
+  readonly spreadsheet = cubeQaSpreadsheet
+
+  constructor(private readonly endpoint: string) {}
+
+  async listVersions() { return this.request('listVersions') }
+  async listCases() { return this.request('listCases') }
+  async listExecutions() { return this.request('listExecutions') }
+  async saveExecution(execution: unknown) { await this.request('saveExecution', execution) }
+  async saveIncident(incident: unknown) { await this.request('saveIncident', incident) }
+  async sync(payload: unknown) { return this.request('sync', payload) }
+
+  private async request(action: string, data?: unknown) {
+    if (!this.endpoint) throw new Error('Configura el endpoint autorizado de Google Apps Script.')
+    const response = await fetch(this.endpoint, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, spreadsheetId: this.spreadsheet.id, data }),
+    })
+    if (!response.ok) throw new Error(`Google Sheets respondió con estado ${response.status}.`)
+    const result = await response.json()
+    if (result?.ok === false) throw new Error(result.error || 'La sincronización no se completó.')
+    return result.data
+  }
+}

@@ -33,4 +33,13 @@ npm run dev
 
 ## Google Sheets
 
-La hoja asociada usa las pestañas `versions`, `test_cases`, `executions` e `incidents`. El frontend llamará a un endpoint aprobado de Google Apps Script publicado por la organización; mientras tanto, los datos de demostración continúan en `localStorage`.
+La hoja asociada usa las pestañas `versions`, `test_cases`, `executions` e `incidents`. `apps-script/Code.gs` contiene el endpoint de sincronización con las columnas esperadas.
+
+Para activarlo:
+
+1. Crear o abrir el proyecto de Apps Script vinculado a `Cube in Store QA - Database`.
+2. Copiar `apps-script/Code.gs`.
+3. Implementar como aplicación web, ejecutando como el propietario y limitando el acceso al público interno autorizado.
+4. Pegar la URL terminada en `/exec` en **Configuración → Integraciones**.
+
+El frontend envía únicamente los datos de QA; no almacena tokens ni secretos. Hasta que se active el endpoint, los datos continúan en `localStorage`.
