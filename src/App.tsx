@@ -55,10 +55,10 @@ const initialCases: TestCase[] = [
   { id: 'ART-02', area: 'Artículos', title: 'Revisar precio y disponibilidad', steps: 'Abrir la ficha y revisar precio y stock.', expected: 'Los datos coinciden con la referencia.', basic: true },
   { id: 'CLI-01', area: 'Clientes', title: 'Abrir cuenta de cliente', steps: 'Buscar la cuenta y abrir su detalle.', expected: 'Se muestran pedidos asociados sin datos personales visibles.', basic: true },
   { id: 'PED-01', area: 'Pedidos', title: 'Crear pedido desde tienda', steps: 'Añadir artículos a la cesta y crear el pedido.', expected: 'El pedido queda asociado correctamente.', basic: true },
-  { id: 'PED-02', area: 'Pedidos', title: 'Asignar casilla', steps: '1. Abrir un pedido de prueba recibido.\n2. Elegir una casilla disponible para la tienda activa.\n3. Confirmar la asignación.\n4. Volver a consultar el pedido y su ubicación.', expected: 'La casilla queda asociada al pedido correcto, aparece en el detalle y puede localizarse. No se asigna una casilla ocupada ni se modifica otro pedido.', basic: true },
-  { id: 'REC-01', area: 'Recepción', title: 'Recepcionar pedido online', steps: 'Recibir el pedido y asignar casilla.', expected: 'Se asigna una casilla y cambia el estado.', basic: true },
-  { id: 'LOC-01', area: 'Ubicación', title: 'Localizar pedido en casilla', steps: 'Buscar el pedido y localizar la casilla asignada.', expected: 'La ubicación coincide con la recepcionada.', basic: true },
-  { id: 'ENT-01', area: 'Entrega', title: 'Entregar pedido', steps: 'Localizar el pedido y completar la entrega.', expected: 'Se entrega y queda disponible correctamente.', basic: true },
+  { id: 'PED-02', area: 'Pedidos', title: 'Asignar casilla', steps: '1. Abrir un pedido de prueba recibido.\n2. Elegir una casilla disponible para la tienda activa.\n3. Confirmar la asignación.\n4. Volver a consultar el pedido y su ubicación.', expected: 'La casilla queda asociada al pedido correcto, aparece en el detalle y puede localizarse. No se asigna una casilla ocupada ni se modifica otro pedido.', basic: true, groupPath: ['Pedidos'] },
+  { id: 'REC-01', area: 'Pedidos', title: 'Recepcionar pedido online', steps: 'Recibir el pedido y comprobar que queda disponible para asignar una casilla.', expected: 'El pedido recibido se muestra en la tienda activa y puede continuar el flujo de asignación.', basic: true, groupPath: ['Pedidos'] },
+  { id: 'LOC-01', area: 'Pedidos', title: 'Localizar pedido en casilla', steps: 'Buscar el pedido y localizar la casilla asignada.', expected: 'La ubicación coincide con la recepcionada.', basic: true, groupPath: ['Pedidos'] },
+  { id: 'ENT-01', area: 'Pedidos', title: 'Entregar pedido', steps: 'Localizar el pedido y completar la entrega.', expected: 'Se entrega y queda disponible correctamente.', basic: true, groupPath: ['Pedidos'] },
   { id: 'CIF-01', area: 'Cifras', title: 'Revisar cifras', steps: 'Consultar cifras con los mismos filtros.', expected: 'Los datos coinciden con la referencia conocida.', basic: false },
 ]
 
@@ -95,7 +95,10 @@ function loadCases(): TestCase[] {
     : fillCatalogInstructions(stored)
   if (localStorage.getItem('cis-catalog-expanded-v2') || saved.some((item) => item.catalogImport === 'catalog-expanded-v1')) {
     const referenced = new Set(readStored('cis-executions', initialExecutions).map((item) => item.caseId))
-    const current = saved.filter((item) => !item.deleted || Date.now() - Date.parse(item.deleted.at) < recoveryPeriod || referenced.has(item.id))
+    const orderFlowIds = new Set(['PED-02', 'REC-01', 'LOC-01', 'ENT-01'])
+    const current = saved
+      .filter((item) => !item.deleted || Date.now() - Date.parse(item.deleted.at) < recoveryPeriod || referenced.has(item.id))
+      .map((item) => orderFlowIds.has(item.id) ? { ...item, area: 'Pedidos', groupPath: ['Pedidos'] } : item)
     if (!current.some((item) => item.id === 'PED-02' || item.title.toLocaleLowerCase('es') === 'asignar casilla')) {
       current.push(initialCases.find((item) => item.id === 'PED-02')!)
     }
